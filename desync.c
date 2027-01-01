@@ -673,7 +673,8 @@ ssize_t desync(struct poolhd *pool,
             return -1;
         }
     }
-    set_timer (pool, val, params.tls_timeout, TV_DELAY);
+	if (params.tls_timeout)
+		set_timer (pool, val, params.tls_timeout, TV_DELAY);
     return n - offset;
 }
 

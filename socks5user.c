@@ -82,10 +82,14 @@ int handle_s5_user (struct poolhd *pool, struct eval *val, struct buffer *buff, 
 				case 'q': kind = DESYNC_DISOOB; break;
 				case 'f': kind = DESYNC_FAKE; break;
 				case 'R':
-					val->retry_count = strtol (ss + 1, NULL, 10);
-					continue;
+					if (params.tls_timeout) {
+						val->retry_count = strtol (ss + 1, NULL, 10);
+						continue;
+						}
+					LOG (LOG_E, "invalid username: 'R' option requires TLS timeout\n");
+					break;
 				default:
-					LOG (LOG_E, "invalid username: %.*s\n", (int) ul, buff->data + 2);
+					LOG (LOG_E, "invalid username: unknown option '%c'", *ss);
 					break;
 				}
 			struct part *part = add ((void *) &dp->parts, &dp->parts_n, sizeof (struct part));
