@@ -146,7 +146,7 @@ static int on_socks_recv(struct poolhd *pool, struct eval *val, int t)
         return (ret)(pool, val, POLLERR);
     }
     if (r.ver != S_VER5 || r.cmd != S_ER_OK) {
-        LOG(LOG_E, "socks answer: %d\n", r.cmd);
+        LOG(LOG_E, "[%d/%d] socks answer: %d\n", val->fd, val->pair ? val->pair->fd : -1, r.cmd);
         return (ret)(pool, val, POLLERR);
     }
     if (val->conn_state != FLAG_S5) {
@@ -383,16 +383,16 @@ int on_trigger(int type, struct poolhd *pool, struct eval *val, bool client_aliv
     }
     if (!next) {
 		if (can_reconn && --lav->retry_count >= 0) {
-			LOG (LOG_S, "retry connect: %s\n", straddr(val->addr).s);
+			LOG (LOG_S, "[%d/%d] retry connect: %s\n", val->fd, val->pair->fd, straddr(val->addr).s);
 			return reconnect (pool, val);
 			}
-        LOG(LOG_S, "unreach ip: %s\n", straddr(val->addr).s);
+        LOG(LOG_S, "[%d/%d] unreach ip: %s\n", val->fd, val->pair->fd, straddr(val->addr).s);
         cache->dp_mask = 0;
         cache->detect = 0;
         cache->dp = params.dp;
         return -1;
     }
-    LOG(LOG_S, "save: ip=%s, id=%d\n", straddr(val->addr).s, next->id);
+    LOG(LOG_S, "[%d/%d] save: ip=%s, id=%d\n", val->fd, val->pair->fd, straddr(val->addr).s, next->id);
     
     cache->dp_mask |= lav->dp_mask;
     cache->detect = lav->detect;
@@ -485,7 +485,7 @@ static int try_set_tls_timer(struct poolhd *pool,
             uint8_t t = val->tls_rec[0];
             
             if (t < 0x14 || t > 0x18) {
-                LOG(LOG_E, "unknown record type: 0x%x\n", t);
+                LOG(LOG_E, "[%d/%d] unknown record type: 0x%x\n", val->fd, val->pair ? val->pair->fd : -1, t);
                 return -1;
             }
         }
@@ -496,7 +496,7 @@ static int try_set_tls_timer(struct poolhd *pool,
         }
         ssize_t end = val->tls_rec_size - val->tls_rec_pos;
         if (end <= 0)  {
-            LOG (LOG_E, "invalid record size: %d\n", val->tls_rec_size);
+            LOG (LOG_E, "[%d/%d] invalid record size: %d\n", val->fd, val->pair ? val->pair->fd : -1, val->tls_rec_size);
             return -1;
         }
         if (pos + end > n) end = n - pos;
@@ -596,7 +596,7 @@ int connect_hook(struct poolhd *pool, struct eval *val,
     }
     struct desync_params *dp = find_dp(val, 0, 0, dst);
     if (!dp) {
-        LOG(LOG_E, "drop connection (addr=%s)\n", straddr(*dst).s);
+        LOG(LOG_E, "[%d/%d] drop connection (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1, straddr(*dst).s);
         return -1;
     }
     val->dp = dp;
@@ -611,7 +611,7 @@ int connect_hook(struct poolhd *pool, struct eval *val,
         return 0;
     }
     if (dp->rst) {
-        LOG(LOG_S, "drop connection (addr=%s)\n", straddr(*dst).s);
+        LOG(LOG_S, "[%d/%d] drop connection (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1, straddr(*dst).s);
         return -1;
     }
     union sockaddr_u *bind_addr = dp->bind ? &dp->baddr : &params.baddr;
@@ -643,7 +643,7 @@ static int setup_conn(struct eval *client, const char *buffer, ssize_t n)
 {
     struct desync_params *dp = find_dp(client, buffer, n, &client->pair->addr);
     if (!dp) {
-        LOG(LOG_E, "drop connection\n");
+        LOG(LOG_E, "[%d/%d] drop connection\n", client->fd, client->pair->fd);
         return -1;
     }
     save_hostname(client, buffer, n);
@@ -673,7 +673,7 @@ static int cancel_setup(struct eval *remote)
 
 static int handle_err(struct poolhd *pool, struct eval *val, int e)
 {
-    LOG(LOG_E, "recv: %s (addr=%s)\n", strerr(get_e()).s, straddr(val->addr).s);
+    LOG(LOG_E, "[%d/%d] recv: %s (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1, strerr(get_e()).s, straddr(val->addr).s);
     switch (e) {
         case ECONNRESET:
         case ECONNREFUSED:
@@ -705,7 +705,7 @@ ssize_t tcp_send_hook(struct poolhd *pool,
             skip = 1;
         }
         else {
-            LOG(LOG_S, "desync TCP: group=%d, round=%d, fd=%d\n", client->dp->id, r, remote->fd);
+            LOG(LOG_S, "[%d/%d] desync TCP: group=%d, round=%d\n", remote->fd, remote->pair ? remote->pair->fd : -1, client->dp->id, r);
             sn = desync(pool, remote, buff, n, wait);
         }
     }
@@ -820,7 +820,7 @@ ssize_t udp_hook(struct eval *val,
     if (!check_round(dp->rounds, r)) {
         return send(val->fd, buffer, n, 0);
     }
-    LOG(LOG_S, "desync UDP: group=%d, round=%d, fd=%d\n", dp->id, r, val->fd);
+    LOG(LOG_S, "[%d/%d] desync UDP: group=%d, round=%d\n", val->fd, val->pair ? val->pair->fd : -1, dp->id, r);
     return desync_udp(val->fd, buffer, n, &dst->sa, dp);
 }
 

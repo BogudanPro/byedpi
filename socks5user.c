@@ -64,7 +64,7 @@ int handle_s5_user (struct poolhd *pool, struct eval *val, struct buffer *buff, 
 	if (n != 3 + ul + pl)
 		return -1;
 	if (ul > 0) {
-	    LOG (LOG_S, "username: %.*s\n", (int) ul, buff->data + 2);
+	    LOG (LOG_S, "[%d/%d] username: %.*s\n", val->fd, val->pair ? val->pair->fd : -1, (int) ul, buff->data + 2);
 	    struct desync_params *dp = add_group ();
 	    if (!dp)
 	    	return -1;
@@ -86,10 +86,10 @@ int handle_s5_user (struct poolhd *pool, struct eval *val, struct buffer *buff, 
 						val->retry_count = strtol (ss + 1, NULL, 10);
 						continue;
 						}
-					LOG (LOG_E, "invalid username: 'R' option requires TLS timeout\n");
+					LOG (LOG_E, "[%d/%d] invalid username: 'R' option requires TLS timeout\n", val->fd, val->pair ? val->pair->fd : -1);
 					break;
 				default:
-					LOG (LOG_E, "invalid username: unknown option '%c'", *ss);
+					LOG (LOG_E, "[%d/%d] invalid username: unknown option '%c'", val->fd, val->pair ? val->pair->fd : -1, *ss);
 					break;
 				}
 			struct part *part = add ((void *) &dp->parts, &dp->parts_n, sizeof (struct part));

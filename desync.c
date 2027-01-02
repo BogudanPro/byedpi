@@ -84,11 +84,11 @@ static bool sock_has_notsent(int sfd)
         return 0;
     }
     if (tcpi.tcpi_state != 1) {
-        LOG(LOG_E, "state: %d\n", tcpi.tcpi_state);
+        LOG(LOG_E, "[%d/?] state: %d\n", sfd, tcpi.tcpi_state);
         return 0;
     }
     if (ts <= offsetof(struct tcp_info, tcpi_notsent_bytes)) {
-        LOG(LOG_E, "tcpi_notsent_bytes not provided\n");
+        LOG(LOG_E, "[%d/?] tcpi_notsent_bytes not provided\n", sfd);
         return 0;
     }
     return tcpi.tcpi_notsent_bytes != 0;
@@ -536,11 +536,11 @@ ssize_t desync(struct poolhd *pool,
         init_proto_info(buffer, *np, &info);
         
         if (info.host_pos) {
-            LOG(LOG_S, "host: %.*s (%d)\n",
+            LOG(LOG_S, "[%d/%d] host: %.*s (%d)\n", val->fd, val->pair->fd,
                 info.host_len, buffer + info.host_pos, info.host_pos);
         } else {
             INIT_HEX_STR(buffer, (*np > 16 ? 16 : *np));
-            LOG(LOG_S, "bytes: %s (%zd)\n", HEX_STR, *np);
+            LOG(LOG_S, "[%d/%d] bytes: %s (%zd)\n", val->fd, val->pair->fd, HEX_STR, *np);
         }
     }
     if (!skip) {
@@ -572,11 +572,11 @@ ssize_t desync(struct poolhd *pool,
             continue;
         }
         if (pos < 0 || pos < lp) {
-            LOG(LOG_E, "split cancel: pos=%ld-%ld, n=%zd\n", lp, pos, n);
+            LOG(LOG_E, "[%d/%d] split cancel: pos=%ld-%ld, n=%zd\n", val->fd, val->pair->fd, lp, pos, n);
             break;
         }
         if (pos > n) {
-            LOG(LOG_E, "pos reduced: %ld -> %ld\n", pos, n);
+            LOG(LOG_E, "[%d/%d] pos reduced: %ld -> %ld\n", val->fd, val->pair->fd, pos, n);
             pos = n;
         }
         ssize_t s = 0;
@@ -630,7 +630,7 @@ ssize_t desync(struct poolhd *pool,
                 s = send(sfd, buffer + lp, pos - lp, 0);
                 break;
         }
-        LOG(LOG_S, "split: pos=%ld-%ld (%zd), m: %s\n", lp, pos, s, demode_str[part.m]);
+        LOG(LOG_S, "[%d/%d] split: pos=%ld-%ld (%zd), m: %s\n", val->fd, val->pair->fd, lp, pos, s, demode_str[part.m]);
         }
         val->pair->part_sent = curr_part;
 
@@ -646,14 +646,14 @@ ssize_t desync(struct poolhd *pool,
             return -1;
         }
         else if (s != (pos - lp)) {
-            LOG(LOG_E, "%zd != %ld\n", s, pos - lp);
+            LOG(LOG_E, "[%d/%d] %zd != %ld\n", val->fd, val->pair->fd, s, pos - lp);
             return lp + s - offset;
         }
         
         if (sock_has_notsent(sfd) 
                 || (params.wait_send 
                     && curr_part > part_skip)) {
-            LOG(LOG_S, "sock_has_notsent\n");
+            LOG(LOG_S, "[%d/%d] sock_has_notsent\n", val->fd, val->pair->fd);
             set_timer(pool, val, params.await_int, TV_DELAY);
             *wait = true;
             return pos - offset;
@@ -664,7 +664,7 @@ ssize_t desync(struct poolhd *pool,
     }
     // send all/rest
     if (lp < n) {
-        LOG((lp ? LOG_S : LOG_L), "send: pos=%ld-%zd\n", lp, n);
+        LOG((lp ? LOG_S : LOG_L), "[%d/%d] send: pos=%ld-%zd\n", val->fd, val->pair->fd, lp, n);
         if (send(sfd, buffer + lp, n - lp, 0) < 0) {
             if (get_e() == EAGAIN) {
                 return lp - offset;
@@ -710,7 +710,7 @@ ssize_t desync_udp(int sfd, char *buffer,
 {
     if (LOG_ENABLED) {
         INIT_HEX_STR(buffer, (n > 16 ? 16 : n));
-        LOG(LOG_S, "bytes: %s (%zd)\n", HEX_STR, n);
+        LOG(LOG_S, "[%d/?] bytes: %s (%zd)\n", sfd, HEX_STR, n);
     }
     if (dp->udp_fake_count != 0) {
         struct packet pkt;

@@ -81,7 +81,7 @@ struct eval *add_event(struct poolhd *pool, evcb_t cb,
 void del_event(struct poolhd *pool, struct eval *val) 
 {
     assert(val->fd >= -1 && val->mod_iter <= pool->iters);
-    LOG(LOG_S, "close: fd=%d (pair=%d), recv: %zd, rounds: %d\n", 
+    LOG(LOG_S, "[%d/%d] close: recv: %zd, rounds: %d\n", 
         val->fd, val->pair ? val->pair->fd : -1, 
         val->recv_count, val->round_count);
     if (val->fd == -1) {
@@ -335,7 +335,7 @@ void loop_event(struct poolhd *pool)
             uniperror("(e)poll");
             break;
         }
-        LOG(LOG_L, "new event: fd: %d, type: %d\n", val->fd, etype);
+        LOG(LOG_L, "[%d/%d] new event: type: %d\n", val->fd, val->pair ? val->pair->fd : -1, etype);
         
         int ret = (*val->cb)(pool, val, etype);
         if (ret < 0) {

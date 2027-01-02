@@ -526,16 +526,16 @@ int create_conn(struct poolhd *pool,
         close(sfd);
         return -1;
     }
-    LOG(LOG_S, "new conn: fd=%d, pair=%d, addr=%s:%d\n", 
+    LOG(LOG_S, "[%d/%d] new conn: addr=%s:%d\n", 
         sfd, val->fd, straddr(*dst).s, ntohs(dst->in.sin_port));
     
     int status = connect(sfd, &addr.sa, SA_SIZE(&addr));
     if (status == 0 && params.tfo) {
-        LOG(LOG_S, "TFO supported!\n");
+        LOG(LOG_S, "[%d/%d] TFO supported!\n", sfd, val->fd);
     }
     if (status < 0 && 
             get_e() != EINPROGRESS && get_e() != EAGAIN) {
-        LOG(LOG_E, "connect: %s (addr=%s)\n", strerr(get_e()).s, straddr(addr).s);
+        LOG(LOG_E, "[%d/%d] connect: %s (addr=%s)\n", sfd, val->fd, strerr(get_e()).s, straddr(addr).s);
         close(sfd);
         return -1;
     }
@@ -658,7 +658,7 @@ static inline int transp_conn(struct poolhd *pool, struct eval *val)
     if (self.sa.sa_family == remote.sa.sa_family && 
             self.in.sin_port == remote.in.sin_port && 
                 addr_equ(&self, &remote)) {
-        LOG(LOG_E, "connect to self, ignore\n");
+        LOG(LOG_E, "[%d/%d] connect to self, ignore\n", val->fd, val->pair ? val->pair->fd : -1);
         return -1;
     }
     int error = connect_hook(pool, val, &remote, &on_connect);
@@ -694,7 +694,7 @@ static int on_accept(struct poolhd *pool, struct eval *val, int et)
             pool->brk = 1;
             return -1;
         }
-        LOG(LOG_S, "accept: fd=%d, from=%s\n", c, straddr(client).s);
+        LOG(LOG_S, "[%d/?] accept: from=%s\n", c, straddr(client).s);
         #ifndef __linux__
         #ifdef _WIN32
         unsigned long mode = 1;
@@ -739,16 +739,16 @@ int on_tunnel(struct poolhd *pool, struct eval *val, int etype)
     struct eval *pair = val->pair;
     
     if (etype == POLLTIMEOUT && val->tv_type == TV_TIMEOUT) {
-        LOG(LOG_S, "timeout (%u) (fd=%d, addr=%s)\n", 
-            val->to_count, val->fd, straddr(val->addr).s);
+        LOG(LOG_S, "[%d/%d] timeout (%u) (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1,
+            val->to_count, straddr(val->addr).s);
         return on_timeout(pool, val);
     }
 	if (etype == POLLTIMEOUT && !pair->buff && !val->recv_count) {
-		LOG (LOG_S, "timeout (no rounds) (fd=%d, addr=%s)\n", val->fd, straddr (val->addr).s);
+		LOG (LOG_S, "[%d/%d] timeout (no rounds) (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1, straddr (val->addr).s);
 		return on_torst (pool, val);
 		}
     if (etype & POLLOUT || etype == POLLTIMEOUT) {
-        LOG(LOG_L, "pollout (fd=%d)\n", val->fd);
+        LOG(LOG_L, "[%d/%d] pollout\n", val->fd, val->pair ? val->pair->fd : -1);
         val = pair;
         pair = val->pair;
     }
@@ -788,10 +788,10 @@ int on_tunnel(struct poolhd *pool, struct eval *val, int etype)
         }
         if (sn < n || wait) {
             if (sn < n) {
-                LOG(LOG_S, "send: %zd != %zd (fd=%d)\n", sn, n, pair->fd);
+                LOG(LOG_S, "[%d/%d] send: %zd != %zd\n", pair->fd, val->fd, sn, n);
             }
             else {
-                LOG(LOG_S, "send: %zd, but not done yet (fd=%d)\n", sn, pair->fd);
+                LOG(LOG_S, "[%d/%d] send: %zd, but not done yet\n", pair->fd, val->fd, sn);
             }
             buff->lock = n;
             buff->offset = sn;
@@ -864,7 +864,7 @@ int on_udp_tunnel(struct poolhd *pool, struct eval *val, int et)
             }
             int offs = s5_get_addr(data, n, &addr, SOCK_DGRAM);
             if (offs < 0) {
-                LOG(LOG_E, "udp parse error\n");
+                LOG(LOG_E, "[%d/%d] udp parse error\n", val->fd, val->pair ? val->pair->fd : -1);
                 return -1;
             }
             if (!pair->addr.in.sin_port) {
@@ -874,8 +874,8 @@ int on_udp_tunnel(struct poolhd *pool, struct eval *val, int et)
                 if (params.baddr.sa.sa_family != addr.sa.sa_family) {
                     return -1;
                 }
-                LOG(LOG_S, "udp addr: fd=%d, addr=%s:%d\n", 
-                    val->fd, straddr(addr).s, ntohs(addr.in.sin_port));
+                LOG(LOG_S, "[%d/%d] udp addr: addr=%s:%d\n", val->fd, val->pair ? val->pair->fd : -1,
+                    straddr(addr).s, ntohs(addr.in.sin_port));
                     
                 if (connect(pair->fd, &addr.sa, SA_SIZE(&addr)) < 0) {
                     uniperror("connect");
@@ -961,7 +961,7 @@ static int handle_s5(struct poolhd *pool, struct eval *val,
 	    	}
 		}
     if (n < S_SIZE_MIN) {
-        LOG(LOG_E, "ss: request too small (%zd)\n", n);
+        LOG(LOG_E, "[%d/%d] ss: request too small (%zd)\n", val->fd, val->pair ? val->pair->fd : -1, n);
         return -1;
     }
     struct s5_req *r = (struct s5_req *)buff->data;
@@ -983,7 +983,7 @@ static int handle_s5(struct poolhd *pool, struct eval *val,
             }
             __attribute__((fallthrough));
         default:
-            LOG(LOG_E, "ss: unsupported cmd: 0x%x\n", r->cmd);
+            LOG(LOG_E, "[%d/%d] ss: unsupported cmd: 0x%x\n", val->fd, val->pair ? val->pair->fd : -1, r->cmd);
             s5e = -S_ER_CMD;
     }
     if (resp_s5_error(val->fd, -s5e) < 0)
@@ -1051,7 +1051,7 @@ int on_request(struct poolhd *pool, struct eval *val, int et)
         }
     }
     else {
-        LOG(LOG_E, "ss: invalid version: 0x%x (%zd)\n", *buff->data, n);
+        LOG(LOG_E, "[%d/%d] ss: invalid version: 0x%x (%zd)\n", val->fd, val->pair ? val->pair->fd : -1, *buff->data, n);
         return -1;
     }
     if (!error && !skip_conn) {
@@ -1076,7 +1076,7 @@ int on_connect(struct poolhd *pool, struct eval *val, int et)
             uniperror("getsockopt SO_ERROR");
             return -1;
         }
-        LOG(LOG_E, "connect: %s (addr=%s)\n", strerr(error).s, straddr(val->addr).s);
+        LOG(LOG_E, "[%d/%d] connect: %s (addr=%s)\n", val->fd, val->pair ? val->pair->fd : -1, strerr(error).s, straddr(val->addr).s);
         if (!error) error = ECONNREFUSED;
         
         switch (error) {
